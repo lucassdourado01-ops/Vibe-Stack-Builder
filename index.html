@@ -308,6 +308,40 @@ body{
 .tl{width:11px;height:11px;border-radius:50%;}
 .tl-r{background:#ff5f57;}.tl-y{background:#febc2e;}.tl-g{background:#28c840;}
 .prompt-actions{display:flex;gap:7px;}
+
+/* ─── PROMPT MODE TOGGLE ─────────────────────────── */
+.prompt-mode-bar{
+  background:linear-gradient(90deg,var(--bg-2),var(--bg-1));
+  border-bottom:1px solid var(--bdr);
+  padding:10px 18px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.prompt-mode-label{
+  font-size:11px;font-weight:700;color:var(--faint);
+  letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;
+}
+.prompt-mode-toggle{
+  display:flex;gap:3px;background:var(--bg-1);
+  border:1px solid var(--bdr);border-radius:var(--rsm);padding:3px;
+}
+.mode-btn{
+  display:flex;align-items:center;gap:7px;
+  padding:7px 14px;border-radius:7px;border:none;
+  background:transparent;color:var(--dim);
+  font-size:12px;font-weight:600;cursor:pointer;transition:.15s;
+  white-space:nowrap;
+}
+.mode-btn .iconify{font-size:15px;}
+.mode-btn:hover{color:var(--text);}
+.mode-btn.active-plan{
+  background:linear-gradient(135deg,rgba(34,211,238,.15),rgba(34,211,238,.07));
+  color:var(--cyan);border:1px solid rgba(34,211,238,.35);
+}
+.mode-btn.active-direct{
+  background:linear-gradient(135deg,var(--p-lo),rgba(139,92,246,.07));
+  color:var(--purple);border:1px solid rgba(139,92,246,.4);
+}
+.mode-desc{font-size:11px;color:var(--faint);line-height:1.4;}
 .btn{
   background:var(--bg-4);border:1px solid var(--bdr-hi);color:var(--dim);
   padding:7px 13px;border-radius:var(--rxs);font-size:12px;font-weight:600;
@@ -506,6 +540,18 @@ body{
         </button>
       </div>
     </div>
+    <div class="prompt-mode-bar">
+      <span class="prompt-mode-label">Prompt mode</span>
+      <div class="prompt-mode-toggle">
+        <button class="mode-btn" id="modeDirectBtn" data-mode="direct">
+          <span class="iconify" data-icon="ph:rocket-launch-bold"></span> Build direct
+        </button>
+        <button class="mode-btn" id="modePlanBtn" data-mode="plan">
+          <span class="iconify" data-icon="ph:tree-structure-bold"></span> Plan first
+        </button>
+      </div>
+      <span class="mode-desc" id="modeDesc"></span>
+    </div>
     <textarea class="prompt-output" id="promptOutput" spellcheck="false"></textarea>
   </div>
 </div>
@@ -639,7 +685,8 @@ const QUESTION_DEFS = [
 ══════════════════════════════════════════════════ */
 const state = {
   type:null, language:null, backend:null, frontend:null,
-  desktop:null, database:null, description:"", activeQuestion:"type"
+  desktop:null, database:null, description:"", activeQuestion:"type",
+  promptMode:"direct"
 };
 
 /* ══════════════════════════════════════════════════
@@ -856,18 +903,8 @@ function renderPalette(){
 /* ══════════════════════════════════════════════════
    PROMPT GENERATION
 ══════════════════════════════════════════════════ */
-function generatePrompt(){
-  const desc = (state.description||"").trim();
-  const L    = [];
-  const sysType = state.type ? capitalize(state.type) : "[system type]";
-
-  L.push(`# Build a ${sysType} application`);
-  L.push("");
-  L.push(`## What the system does`);
-  L.push(desc || "_Describe your system here — what it does, who it's for, main features._");
-  L.push("");
-  L.push(`## Tech stack`);
-
+function buildStackLines(){
+  const L = [];
   const add = (label,cat,id) => {
     if(!id) return;
     const t = findTech(cat,id);
@@ -878,9 +915,26 @@ function generatePrompt(){
   add("Frontend framework", "frontendFrameworks", state.frontend);
   add("Desktop framework",  "desktopFrameworks",  state.desktop);
   add("Database",           "databases",          state.database);
+  if(!L.length) L.push("_No technologies selected yet._");
+  return L;
+}
 
-  if(![state.language,state.backend,state.frontend,state.desktop,state.database].some(Boolean))
-    L.push("_No technologies selected yet._");
+function generatePrompt(){
+  return state.promptMode === "plan" ? generatePlanPrompt() : generateDirectPrompt();
+}
+
+function generateDirectPrompt(){
+  const desc    = (state.description||"").trim();
+  const sysType = state.type ? capitalize(state.type) : "[system type]";
+  const L = [];
+
+  L.push(`# Build a ${sysType} application`);
+  L.push("");
+  L.push(`## What the system does`);
+  L.push(desc || "_Describe your system here — what it does, who it's for, main features._");
+  L.push("");
+  L.push(`## Tech stack`);
+  buildStackLines().forEach(s => L.push(s));
 
   if(state.backend && state.frontend && state.backend === state.frontend){
     const t = findTech("backendFrameworks", state.backend);
@@ -905,7 +959,80 @@ function generatePrompt(){
   return L.join("\n");
 }
 
-function renderPrompt(){ promptOutput.value = generatePrompt(); }
+function generatePlanPrompt(){
+  const desc    = (state.description||"").trim();
+  const sysType = state.type ? capitalize(state.type) : "[system type]";
+  const L = [];
+
+  L.push(`# Plan: ${sysType} application`);
+  L.push("");
+  L.push(`## What I want to build`);
+  L.push(desc || "_Describe your system here — what it does, who it's for, main features._");
+  L.push("");
+  L.push(`## Tech stack`);
+  buildStackLines().forEach(s => L.push(s));
+
+  if(state.backend && state.frontend && state.backend === state.frontend){
+    const t = findTech("backendFrameworks", state.backend);
+    if(t){ L.push(""); L.push(`> **Note:** ${t.name} is used as a **fullstack** framework.`); }
+  }
+
+  L.push("");
+  L.push(`## Your task — Plan only, do NOT write any code yet`);
+  L.push("");
+  L.push(`Before writing a single line of code, produce a thorough plan covering:`);
+  L.push("");
+  L.push(`### 1. Requirements analysis`);
+  L.push(`- Summarize in your own words what I want to build.`);
+  L.push(`- List any ambiguities, missing details, or assumptions you are making.`);
+  L.push(`- Call out any features that are out of scope or could be deferred.`);
+  L.push("");
+  L.push(`### 2. Architecture design`);
+  L.push(`- Describe the overall system structure (layers, services, modules).`);
+  L.push(`- Explain how the frontend, backend and database will communicate.`);
+  L.push(`- Identify key third-party libraries or tools you plan to use and why.`);
+  L.push("");
+  L.push(`### 3. Project structure`);
+  L.push(`- List every file and folder you plan to create, with a one-line description of each.`);
+  L.push(`- Use a tree-style format (e.g. \`src/routes/auth.ts — JWT auth routes\`).`);
+  L.push("");
+  L.push(`### 4. Data model`);
+  if(state.database){
+    const db = findTech("databases", state.database);
+    L.push(`- Define all entities / tables for **${db ? db.name : "the database"}**.`);
+  } else {
+    L.push(`- Define all entities / tables for the database.`);
+  }
+  L.push(`- List fields, types and relationships.`);
+  L.push(`- Note any indexes or constraints that matter for performance.`);
+  L.push("");
+  L.push(`### 5. Implementation roadmap`);
+  L.push(`- Break the build into ordered, numbered steps (e.g. 1. Scaffold project, 2. Set up DB, …).`);
+  L.push(`- Each step should be small enough to implement and test independently.`);
+  L.push("");
+  L.push(`### 6. Risks & open decisions`);
+  L.push(`- Flag technical challenges or trade-offs I should be aware of.`);
+  L.push(`- List any decisions you need me to confirm before you start coding.`);
+  L.push("");
+  L.push(`---`);
+  L.push(`Once I review and approve the plan, I will ask you to proceed step by step.`);
+
+  return L.join("\n");
+}
+
+function renderPrompt(){ promptOutput.value = generatePrompt(); updateModeToggle(); }
+
+function updateModeToggle(){
+  const isplan = state.promptMode === "plan";
+  const dBtn = document.getElementById("modeDirectBtn");
+  const pBtn = document.getElementById("modePlanBtn");
+  const desc = document.getElementById("modeDesc");
+  dBtn.className = "mode-btn" + (!isplan ? " active-direct" : "");
+  pBtn.className = "mode-btn" + ( isplan ? " active-plan"   : "");
+  desc.textContent = isplan
+    ? "AI will analyse requirements and create a full plan before any code."
+    : "AI will scaffold and build the app directly from the prompt.";
+}
 
 /* ══════════════════════════════════════════════════
    TECH TREE
@@ -1140,6 +1267,13 @@ function renderAll(){
 ══════════════════════════════════════════════════ */
 sysDescInput.addEventListener("input", e => { state.description=e.target.value; renderPrompt(); });
 
+document.getElementById("modeDirectBtn").addEventListener("click", () => {
+  state.promptMode = "direct"; renderPrompt();
+});
+document.getElementById("modePlanBtn").addEventListener("click", () => {
+  state.promptMode = "plan"; renderPrompt();
+});
+
 document.getElementById("copyBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(promptOutput.value); }
   catch { promptOutput.select(); document.execCommand("copy"); }
@@ -1150,6 +1284,7 @@ document.getElementById("resetBtn").addEventListener("click", () => {
   Object.keys(state).forEach(k => {
     if(k==="description") state[k]="";
     else if(k==="activeQuestion") state[k]="type";
+    else if(k==="promptMode") state[k]="direct";
     else state[k]=null;
   });
   sysDescInput.value="";
